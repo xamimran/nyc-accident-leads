@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NYC Accident Research Dashboard</title>
+<style>
+:root{--bg:#f6f7fb;--card:#fff;--text:#1b2433;--muted:#667085;--line:#e4e7ec;--blue:#2563eb;--bluebg:#dbeafe;--green:#047857;--greenbg:#d1fae5;--red:#b42318}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1420;--card:#171d2c;--text:#e8ecf4;--muted:#9aa4b8;--line:#2a3247;--bluebg:#1e3a8a;--greenbg:#064e3b}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,sans-serif}
+header{background:var(--card);border-bottom:1px solid var(--line);padding:14px 20px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+h1{font-size:18px;margin:0}nav{display:flex;gap:6px}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--card);padding:7px 14px;border-radius:8px}
+button.on,button.primary{background:var(--blue);color:#fff;border-color:var(--blue)}
+button:disabled{opacity:.5;cursor:not-allowed}
+main{max-width:1150px;margin:0 auto;padding:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
+.stat b{display:block;font-size:22px}.stat span{color:var(--muted);font-size:13px}
+.tag{font-size:12px;padding:2px 8px;border-radius:99px;font-weight:600}
+.research{background:var(--bluebg);color:var(--blue)}.lead{background:var(--greenbg);color:var(--green)}
+.notice{font-size:13px;color:var(--muted)}
+.bar{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0}
+input,select,textarea{padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+.wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{cursor:pointer;color:var(--muted)}
+.more{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.more .primary{font-size:16px;padding:11px 22px;font-weight:600}
+.err{color:var(--red)}.ok{color:var(--green)}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--blue);border-radius:50%;animation:s .7s linear infinite;vertical-align:-2px}
+@keyframes s{to{transform:rotate(360deg)}}
+form{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+label{display:flex;flex-direction:column;font-size:13px;gap:3px}.full{grid-column:1/-1}
+.bars div{display:flex;align-items:center;gap:8px;font-size:13px;margin:3px 0;cursor:pointer}
+.bars i{display:block;height:10px;background:var(--blue);border-radius:5px}.bars span:first-child{width:110px}
+.hide{display:none}
+</style>
+</head>
+<body>
+<header>
+  <h1>NYC Accident Research &amp; Opt-In Inquiries</h1>
+  <nav>
+    <button class="on" data-v="data">Public Research Data</button>
+    <button data-v="form">Accident Inquiry Form</button>
+    <button data-v="leads">Inquiries</button>
+  </nav>
+</header>
+
+<main>
+<!-- ============ PUBLIC DATA ============ -->
+<section id="data">
+  <p class="notice"><span class="tag research">RESEARCH DATA</span> Official NYC public crash records. These are <b>not leads</b> and contain no contact details. We never contact anyone based on this data.</p>
+  <div class="grid">
+    <div class="stat"><b id="sRecs">0</b><span>Records loaded</span></div>
+    <div class="stat"><b id="sInj">–</b><span>Reported injured (collisions)</span></div>
+    <div class="stat"><b id="sLatest">–</b><span>Latest crash date</span></div>
+    <div class="stat"><span class="tag lead">INQUIRIES</span><b id="sLeads">0</b><span>New <span id="sNew">0</span> · Contacted <span id="sCon">0</span> · Qualified <span id="sQual">0</span></span></div>
+  </div>
+
+  <div class="card">
+    <b>Borough distribution</b> <span class="notice">(loaded collisions · click to filter)</span>
+    <div class="bars" id="boroughs"></div>
+  </div>
+
+  <div class="card">
+    <div class="bar">
+      <select id="ds"></select>
+      <input id="q" type="search" placeholder="Search…">
+      <select id="borough"><option value="">All boroughs</option></select>
+      <select id="injury"><option value="">All injury types</option><option value="injured">Any injury</option><option value="none">No injury</option><option value="killed">Fatal</option></select>
+      <label style="flex-direction:row;align-items:center">From <input id="from" type="date"></label>
+      <label style="flex-direction:row;align-items:center">To <input id="to" type="date"></label>
+      <button id="csv">Export CSV</button>
+    </div>
+    <div class="wrap"><table><thead id="thead"></thead><tbody id="tbody"></tbody></table></div>
+    <div class="bar" style="justify-content:space-between">
+      <span id="pinfo" class="notice"></span>
+      <span><button id="prev">‹ Prev</button> <button id="next">Next ›</button></span>
+    </div>
+    <div class="more">
+      <button class="primary" id="more">Load More Data</button>
+      <span id="status" class="notice"></span>
+    </div>
+    <p class="notice">Source: NYC OpenData (NYPD). Each click fetches up to 100 more records; duplicates are skipped.</p>
+  </div>
+</section>
+
+<!-- ============ FORM ============ -->
+<section id="form" class="hide">
+  <div class="card">
+    <span class="tag lead">VOLUNTARY INQUIRY</span>
+    <h2 style="margin:8px 0">Tell us about your accident</h2>
+    <p class="notice">Submitting is optional and does not create an attorney-client relationship or guarantee representation. <b>Demo only:</b> data is saved in this browser's localStorage, which is not secure. Don't enter sensitive medical information or upload documents here. Production must use a secure backend.</p>
+    <form id="f" novalidate>
+      <label>Full name *<input name="name" required></label>
+      <label>Email *<input name="email" type="email" required></label>
+      <label>Phone *<input name="phone" type="tel" required></label>
+      <label>Accident date *<input name="date" type="date" required></label>
+      <label>Accident location *<input name="location" required></label>
+      <label>Accident type<select name="type"><option>Car</option><option>Pedestrian</option><option>Bicycle</option><option>Motorcycle</option><option>Truck</option><option>Other</option></select></label>
+      <label class="full">Injury description *<textarea name="injury" rows="2" required></textarea></label>
+      <label>Police report available?<select name="police"><option>Yes</option><option>No</option><option>Not sure</option></select></label>
+      <label>Ambulance transport?<select name="ambulance"><option>Yes</option><option>No</option></select></label>
+      <label>Hospital name<input name="hospital"></label>
+      <label>Discharge report available?<select name="discharge"><option>Yes</option><option>No</option><option>Not sure</option></select></label>
+      <label>Witness information<input name="witness"></label>
+      <label>Already have a lawyer?<select name="lawyer"><option>No</option><option>Yes</option></select></label>
+      <label class="full">Short description<textarea name="desc" rows="3"></textarea></label>
+      <label class="full">Photos / documents (optional)<input name="files" type="file" multiple> <span class="notice">Prototype only records file names; files are not uploaded or stored.</span></label>
+      <label class="full" style="flex-direction:row;gap:8px"><input type="checkbox" name="consent" style="margin-top:4px">
+        <span>I consent to <b>[Your Law Firm Name]</b> contacting me by phone and email about this inquiry. I understand I can withdraw consent at any time. See the <a href="#" onclick="alert('Privacy policy: replace this with your firm\'s real privacy policy URL. Information is used only to respond to your inquiry.');return false">privacy policy</a>.</span></label>
+      <div class="full"><button class="primary" type="submit">Submit inquiry</button> <span id="fmsg"></span></div>
+    </form>
+  </div>
+</section>
+
+<!-- ============ LEADS ============ -->
+<section id="leads" class="hide">
+  <p class="notice"><span class="tag lead">VOLUNTARY INQUIRIES</span> Only people who submitted the form and gave consent appear here.</p>
+  <div class="card">
+    <div class="bar"><button id="lcsv">Export CSV</button></div>
+    <div class="wrap"><table><thead><tr><th>Source</th><th>Submitted</th><th>Contact</th><th>Consent</th><th>Status</th><th>Notes</th></tr></thead><tbody id="lbody"></tbody></table></div>
+  </div>
+</section>
+</main>
+
+<footer class="notice" style="max-width:1150px;margin:0 auto;padding:0 18px 30px">
+  Attorney Advertising. Data: <a href="https://data.cityofnewyork.us/resource/h9gi-nx95.json">Crashes</a> ·
+  <a href="https://data.cityofnewyork.us/resource/f55k-p6yu.json">Persons</a> ·
+  <a href="https://data.cityofnewyork.us/resource/bm4k-52h4.json">Vehicles</a> (NYC OpenData).
+  Inbound sources: our verified Google Business Profile, Facebook, Instagram and this website form (no scraping).
+  Intake and contact process should be reviewed by a New York attorney for advertising, solicitation and privacy rules.
+</footer>
+
+<script>
+const PAGE = 100;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const d10 = r => (r.crash_date || '').slice(0, 10);
+
+/* ---- data sources: real NYC OpenData endpoints, separate pagination state each ---- */
+const SRC = {
+  crashes: {label:'Collisions (Crashes)', id:'h9gi-nx95', key:'collision_id', order:'crash_date DESC, collision_id ASC',
+    cols:[['Date',d10],['Time',r=>r.crash_time],['Borough',r=>r.borough||'UNSPECIFIED'],['ZIP',r=>r.zip_code],
+      ['Location',r=>[r.on_street_name,r.cross_street_name,r.off_street_name].filter(Boolean).join(' / ')],
+      ['Injured',r=>+r.number_of_persons_injured||0],['Killed',r=>+r.number_of_persons_killed||0],
+      ['Factor',r=>r.contributing_factor_vehicle_1],['Vehicle',r=>r.vehicle_type_code1],['Collision ID',r=>r.collision_id]]},
+  persons: {label:'Persons', id:'f55k-p6yu', key:'unique_id', order:'crash_date DESC, unique_id ASC',
+    cols:[['Date',d10],['Time',r=>r.crash_time],['Type',r=>r.person_type],['Injury',r=>r.person_injury],['Age',r=>+r.person_age||''],
+      ['Role',r=>r.ped_role],['Body part',r=>r.bodily_injury],['Safety equip.',r=>r.safety_equipment],['Collision ID',r=>r.collision_id]]},
+  vehicles: {label:'Vehicles', id:'bm4k-52h4', key:'unique_id', order:'crash_date DESC, unique_id ASC',
+    cols:[['Date',d10],['Time',r=>r.crash_time],['Type',r=>r.vehicle_type],['Make',r=>r.vehicle_make],['Year',r=>r.vehicle_year],
+      ['State',r=>r.state_registration],['Pre-crash',r=>r.pre_crash],['Damage',r=>r.vehicle_damage],['Collision ID',r=>r.collision_id]]}
+};
+for (const k in SRC) Object.assign(SRC[k], {rows:[], seen:new Set(), offset:0, done:false, loading:false, error:'', last:null, total:null, loaded:false});
+let cur = 'crashes', page = 1, per = 25, sort = null;
+
+async function loadMore() {
+  const s = SRC[cur]; if (s.loading || s.done) return;
+  const lim = s.offset === 0 ? 50 : PAGE; // first load = 50 real records for the demo; each later click = up to 100
+  s.loading = true; s.error = ''; draw();
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 30000);
+  try {
+    const u = new URL(`https://data.cityofnewyork.us/resource/${s.id}.json`);
+    u.searchParams.set('$limit', lim); u.searchParams.set('$offset', s.offset); u.searchParams.set('$order', s.order);
+    const res = await fetch(u, {signal: ctl.signal});
+    if (!res.ok) throw new Error(res.status === 429 ? 'Rate limit reached (HTTP 429). Wait a moment and retry.' : 'API error HTTP ' + res.status);
+    const data = await res.json();
+    if (!Array.isArray(data)) throw new Error('Unexpected API response.');
+    let added = 0;
+    for (const r of data) {
+      const id = r[s.key]; if (id && s.seen.has(id)) continue;
+      if (id) s.seen.add(id);
+      r._t = Object.values(r).filter(v => typeof v === 'string').join(' ').toLowerCase();
+      s.rows.push(r); added++;
+    }
+    s.offset += data.length; s.loaded = true;
+    s.last = {returned: data.length, added, dupes: data.length - added};
+    if (data.length < lim) s.done = true;
+  } catch (e) {
+    s.error = e.name === 'AbortError' ? 'Request timed out.' : (e.message || 'Network error.');
+  } finally { clearTimeout(t); s.loading = false; draw(); }
+  if (s.total === null) fetch(`https://data.cityofnewyork.us/resource/${s.id}.json?$select=count(*)`).then(r => r.json())
+    .then(j => { s.total = +j[0].count; draw(); }).catch(() => {});
+}
+
+/* ---- filtering / sorting ---- */
+function view() {
+  const s = SRC[cur], q = $('q').value.trim().toLowerCase(), b = $('borough').value, inj = $('injury').value, f = $('from').value, t = $('to').value;
+  let rows = s.rows.filter(r => {
+    const d = d10(r);
+    if (f && (!d || d < f)) return false; if (t && (!d || d > t)) return false;
+    if (b && cur === 'crashes' && (r.borough || 'UNSPECIFIED') !== b) return false;
+    if (inj) {
+      if (cur === 'crashes') { const i = +r.number_of_persons_injured || 0, k = +r.number_of_persons_killed || 0;
+        if (inj === 'injured' && !i) return false; if (inj === 'none' && (i || k)) return false; if (inj === 'killed' && !k) return false; }
+      else if (cur === 'persons') { const p = (r.person_injury || '').toLowerCase();
+        if (inj === 'injured' && p !== 'injured') return false; if (inj === 'killed' && p !== 'killed') return false; if (inj === 'none' && (p === 'injured' || p === 'killed')) return false; }
+    }
+    return !q || r._t.includes(q);
+  });
+  if (sort) { const g = s.cols[sort.i][1];
+    rows = rows.slice().sort((a, b) => { const x = g(a), y = g(b); return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x ?? '').localeCompare(String(y ?? ''))) * sort.d; }); }
+  return rows;
+}
+
+/* ---- drawing ---- */
+function draw() {
+  const s = SRC[cur], rows = view(), pages = Math.max(1, Math.ceil(rows.length / per));
+  page = Math.min(page, pages);
+  $('thead').innerHTML = '<tr>' + s.cols.map((c, i) => `<th data-i="${i}">${c[0]}${sort && sort.i === i ? (sort.d > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('') + '<th>Source record</th></tr>';
+  const slice = rows.slice((page - 1) * per, page * per);
+  $('tbody').innerHTML = slice.length ? slice.map(r => '<tr>' + s.cols.map(c => `<td>${esc(c[1](r))}</td>`).join('') +
+    `<td><a target="_blank" rel="noopener" href="https://data.cityofnewyork.us/resource/${s.id}.json?${s.key}=${encodeURIComponent(r[s.key])}">View</a></td></tr>`).join('')
+    : `<tr><td colspan="${s.cols.length + 1}" class="notice">${s.loading ? 'Loading…' : s.loaded ? 'No records match your filters.' : 'No data loaded yet.'}</td></tr>`;
+  $('pinfo').textContent = `${rows.length} shown of ${s.rows.length} loaded · page ${page}/${pages}`;
+  $('prev').disabled = page <= 1; $('next').disabled = page >= pages;
+  const m = $('more'); m.disabled = s.loading || s.done;
+  m.textContent = s.loading ? 'Loading…' : s.done ? 'All records loaded' : s.error ? 'Retry' : 'Load More Data';
+  $('status').innerHTML = (s.loading ? '<span class="spin"></span> Fetching… ' : '') +
+    (s.error ? `<span class="err">${esc(s.error)}</span> ` : '') +
+    `<b>${s.rows.length.toLocaleString()}</b> records loaded` + (s.total ? ` of ${s.total.toLocaleString()}` : '') +
+    (s.last ? ` · last batch: ${s.last.returned} returned, ${s.last.added} new, ${s.last.dupes} duplicates skipped` : '') +
+    (s.done ? ' · no more records available' : '');
+  // stats from collisions
+  const c = SRC.crashes.rows;
+  $('sRecs').textContent = c.length.toLocaleString();
+  $('sInj').textContent = c.reduce((a, r) => a + (+r.number_of_persons_injured || 0), 0).toLocaleString();
+  $('sLatest').textContent = c.map(d10).sort().pop() || '–';
+  const cnt = {}; c.forEach(r => { const b = r.borough || 'UNSPECIFIED'; cnt[b] = (cnt[b] || 0) + 1; });
+  const mx = Math.max(1, ...Object.values(cnt));
+  $('boroughs').innerHTML = Object.entries(cnt).sort((a, b) => b[1] - a[1]).map(([b, n]) =>
+    `<div data-b="${esc(b)}"><span>${esc(b)}</span><i style="width:${n / mx * 60}%"></i><span>${n}</span></div>`).join('') || '<span class="notice">Load data to see distribution.</span>';
+  const bs = $('borough'), have = [...bs.options].map(o => o.value);
+  Object.keys(cnt).filter(b => !have.includes(b)).sort().forEach(b => bs.add(new Option(b, b)));
+  $('borough').disabled = cur !== 'crashes'; $('injury').disabled = cur === 'vehicles';
+}
+
+/* ---- CSV (guards against spreadsheet formula injection) ---- */
+function csv(name, head, lines) {
+  const cell = v => { v = String(v ?? ''); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
+  const blob = new Blob(['﻿' + [head, ...lines].map(l => l.map(cell).join(',')).join('\n')], {type: 'text/csv'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); URL.revokeObjectURL(a.href);
+}
+$('csv').onclick = () => { const s = SRC[cur], rows = view(); if (!rows.length) return alert('Nothing to export.');
+  csv(`nyc-${cur}-${new Date().toISOString().slice(0, 10)}.csv`, [...s.cols.map(c => c[0]), 'Source URL'],
+    rows.map(r => [...s.cols.map(c => c[1](r)), `https://data.cityofnewyork.us/resource/${s.id}.json?${s.key}=${r[s.key]}`])); };
+
+/* ---- wiring ---- */
+$('ds').innerHTML = Object.entries(SRC).map(([k, s]) => `<option value="${k}">${s.label}</option>`).join('');
+$('ds').onchange = e => { cur = e.target.value; page = 1; sort = null; $('injury').value = ''; $('borough').value = ''; draw(); if (!SRC[cur].loaded) loadMore(); };
+['q', 'borough', 'injury', 'from', 'to'].forEach(i => $(i).oninput = () => { page = 1; draw(); });
+$('more').onclick = loadMore;
+$('prev').onclick = () => { page--; draw(); }; $('next').onclick = () => { page++; draw(); };
+$('thead').onclick = e => { const th = e.target.closest('th[data-i]'); if (!th) return; const i = +th.dataset.i;
+  sort = sort && sort.i === i ? {i, d: -sort.d} : {i, d: 1}; draw(); };
+$('boroughs').onclick = e => { const d = e.target.closest('[data-b]'); if (!d) return;
+  $('ds').value = cur = 'crashes'; $('borough').value = $('borough').value === d.dataset.b ? '' : d.dataset.b; page = 1; draw(); };
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x === b));
+  ['data', 'form', 'leads'].forEach(v => $(v).classList.toggle('hide', v !== b.dataset.v)); });
+
+/* ---- voluntary inquiries (localStorage = demo only, NOT secure) ---- */
+const KEY = 'nyc_inquiries_demo';
+const getLeads = () => { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch { return []; } };
+const setLeads = a => { try { localStorage.setItem(KEY, JSON.stringify(a)); } catch { alert('Could not save (storage blocked).'); } };
+function drawLeads() {
+  const L = getLeads(), n = s => L.filter(l => l.status === s).length;
+  $('sLeads').textContent = L.length; $('sNew').textContent = n('New'); $('sCon').textContent = n('Contacted'); $('sQual').textContent = n('Qualified');
+  $('lbody').innerHTML = L.length ? L.map((l, i) => `<tr><td><span class="tag lead">Website form</span></td><td>${esc(l.at.slice(0, 10))}</td>
+    <td>${esc(l.name)}<br>${esc(l.email)}<br>${esc(l.phone)}</td><td class="ok">✔ ${esc(l.consentAt)}</td>
+    <td><select data-i="${i}" data-f="status">${['New', 'Contacted', 'Qualified', 'Not Qualified'].map(s => `<option ${s === l.status ? 'selected' : ''}>${s}</option>`).join('')}</select></td>
+    <td><input data-i="${i}" data-f="notes" value="${esc(l.notes)}" placeholder="Internal notes"></td></tr>`).join('')
+    : '<tr><td colspan="6" class="notice">No inquiries yet. Submissions from the form will appear here.</td></tr>';
+}
+$('lbody').onchange = e => { const t = e.target, L = getLeads(); if (t.dataset.f) { L[t.dataset.i][t.dataset.f] = t.value; setLeads(L); drawLeads(); } };
+$('lcsv').onclick = () => { const L = getLeads(); if (!L.length) return alert('No inquiries to export.');
+  if (!confirm('This file contains personal information. Handle it securely. Continue?')) return;
+  csv('inquiries.csv', ['Source', 'Submitted', 'Name', 'Email', 'Phone', 'Accident date', 'Location', 'Type', 'Injury', 'Consent', 'Consent time', 'Status', 'Notes'],
+    L.map(l => ['Website form', l.at, l.name, l.email, l.phone, l.date, l.location, l.type, l.injury, 'Yes', l.consentAt, l.status, l.notes])); };
+
+$('f').onsubmit = e => {
+  e.preventDefault(); const f = e.target, v = Object.fromEntries(new FormData(f)), m = $('fmsg'); m.className = 'err';
+  const today = new Date().toISOString().slice(0, 10);
+  for (const k of ['name', 'email', 'phone', 'date', 'location', 'injury']) if (!(v[k] || '').trim()) return m.textContent = `Please fill in: ${k}.`;
+  if (!/^\S+@\S+\.\S+$/.test(v.email)) return m.textContent = 'Enter a valid email.';
+  if (v.phone.replace(/\D/g, '').length < 10) return m.textContent = 'Enter a valid phone number.';
+  if (v.date > today) return m.textContent = 'Accident date cannot be in the future.';
+  if (!v.consent) return m.textContent = 'Consent is required to submit.';
+  const L = getLeads(), now = new Date().toISOString();
+  L.unshift({...v, files: [...f.files.files].map(x => x.name), consent: undefined, at: now, consentAt: now, status: 'New', notes: ''});
+  setLeads(L); f.reset(); m.className = 'ok'; m.textContent = 'Thank you — your inquiry was saved (demo). Submitting does not guarantee representation.'; drawLeads();
+};
+
+drawLeads(); draw(); loadMore();
+</script>
+</body>
+</html>
